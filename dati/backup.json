@@ -103,7 +103,7 @@
       "copper": 65,
       "silver": 883,
       "electrum": 0,
-      "gold": 357,
+      "gold": 358,
       "platinum": 0
     },
     "breathUses": 2,
@@ -869,5 +869,5 @@
     "channelDivinity": 2,
     "sketchJson": "[]"
   },
-  "_backupSavedAt": "2026-12-31T20:41:15.804Z"
+  "_backupSavedAt": "2026-12-31T20:43:57.073Z"
 }
