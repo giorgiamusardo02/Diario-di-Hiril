@@ -1,0 +1,41 @@
+@import url('https://fonts.googleapis.com/css2?family=Pirata+One&family=Cinzel:wght@500;700;900&family=EB+Garamond:ital@0;1&family=Roboto+Condensed:wght@500;600;700&family=Roboto:wght@400;500;700&display=swap');
+
+
+:root {
+  color-scheme: light;
+  --bg: #2a0a1a;
+  --surface: #f7f5ee;
+  --surface-ink: #2b1a22;
+  --text: #2b1a22;
+  --dim: #8a4a68;
+  --border: #6d2a47;
+  --accent: #c2185b;
+  --accent-2: #d98aa6;
+  --silver: #c9d6cf;
+  --on-accent: #ffffff;
+  --radius: 10px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.font-display {
+  font-family: "Cinzel", "Times New Roman", serif;
+}
+.font-story {
+  font-family: "EB Garamond", Georgia, serif;
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.25rem;
+  }
+}

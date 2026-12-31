@@ -1,0 +1,8 @@
+{
+  "description": "Diario interattivo D&D di Hiril, druida Circolo della Luna della Compagnia dei Sette, con scheda modificabile e salvata, diario, manuale, dadi ed extra, separato dal diario di Irath.",
+  "entry": "client/dist/index.html",
+  "name": "Diario di Hiril",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "diario-di-hiril"
+}
