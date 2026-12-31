@@ -1,0 +1,19 @@
+{
+  "name": "Diario di Hiril",
+  "short_name": "Hiril",
+  "description": "Diario interattivo D&D di Hiril, druida Circolo della Luna della Compagnia dei Sette.",
+  "lang": "it",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#2a0a1a",
+  "theme_color": "#2a0a1a",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
