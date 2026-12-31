@@ -36,6 +36,7 @@ js/srd-pages.js             testo dell'SRD 5.2.1 pagina per pagina, letto dentro
 assets/                     foto di Hiril, sfondo Bosco Frondoso, mappe,
                             assets/bestiario/ con le 8 illustrazioni presenti nel manuale
 data/backup.json            stato iniziale completo, importabile da Extra
+dati/backup.json            backup automatico dei dati salvati dalla web app su GitHub
 app-source/                 sorgenti dello Space Muse (client, server, drizzle):
                             servono a ricreare lo stesso diario dentro Muse
 ```
@@ -83,9 +84,16 @@ e non va mai aggiunto il PDF del Manuale del Giocatore.
   nel browser ed entrano nel backup JSON. Sono accettate solo immagini
   incorporate in formato rigoroso: un backup manomesso non può far passare
   contenuti strani nelle foto.
-- Se in futuro aggiungi un backup automatico su GitHub, la chiave di accesso
-  personale va inserita solo nell'app sul tuo dispositivo: mai scritta nel
-  codice, nel repository o in chat.
+- **Backup automatico su GitHub** (come nel Diario di Irath): in Extra →
+  Contenuti extra e backup → Backup GitHub puoi incollare una volta un token
+  fine-grained (solo questo repository, Contents read/write), salvato solo
+  nel browser del dispositivo. Da quel momento ogni modifica si salva da
+  sola, dopo pochi secondi, anche in `dati/backup.json` nel repository
+  pubblico; all'apertura, se quel backup è più recente dei dati locali, la
+  web app lo segnala e offre il ripristino. Pulsanti: Salva ora su GitHub,
+  Ripristina da GitHub, Rimuovi token. Il token non va mai scritto nel
+  codice, nel repository o in chat. Non sovrascrivere `dati/backup.json` a
+  mano: è la copia più recente della scheda.
 
 ## Manuale del Giocatore 2024
 

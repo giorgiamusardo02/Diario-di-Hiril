@@ -23,8 +23,8 @@
       document.head.appendChild(s);
     });
   }
-  window.__loadSrdSearch = function () { return loadScript("js/srd-search.js?v=1"); };
-  window.__loadSrdPages = function () { return loadScript("js/srd-pages.js?v=1"); };
+  window.__loadSrdSearch = function () { return loadScript("js/srd-search.js?v=2"); };
+  window.__loadSrdPages = function () { return loadScript("js/srd-pages.js?v=2"); };
   window.addEventListener("click", function (event) {
     var t = event.target;
     var el = t && t.closest ? t.closest('[data-act="go"]') : null;

@@ -788,10 +788,10 @@ let state = loadState();
    così entra anche nel backup automatico e non si perde al ripristino. */
 try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* niente */ }
 const MODIFIED_KEY = "diario-hiril-modified-at";
-function persist() {
+function persist(keepModifiedAt) {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
-    try { localStorage.setItem(MODIFIED_KEY, new Date().toISOString()); } catch (e) { /* niente */ }
+    try { localStorage.setItem(MODIFIED_KEY, keepModifiedAt || new Date().toISOString()); } catch (e) { /* niente */ }
     ui.saveStatus = "Salvato alle " +
       new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + ".";
     scheduleGithubBackup();
@@ -2665,10 +2665,186 @@ function backupPanel() {
     "</details>" + githubBackupPanel();
 }
 
-/* Backup GitHub: non attivo per Hiril (solo diario qui in Muse). */
-function scheduleGithubBackup() {}
-function checkGithubSync() {}
-function githubBackupPanel() { return ""; }
+/* Backup GitHub automatico, come nel Diario di Irath: con un token
+   fine-grained (solo questo repository, Contents read/write) salvato solo
+   in localStorage del dispositivo, ogni modifica si salva da sola anche
+   in dati/backup.json nel repository pubblico. Mai token nel codice. */
+const GH_REPO = "giorgiamusardo02/Diario-di-Hiril";
+const GH_PATH = "dati/backup.json";
+const GH_TOKEN_KEY = "diario-hiril-github-token";
+const GH_PENDING_KEY = "diario-hiril-github-pending";
+let ghTimer = null;
+let ghSaving = false;
+let ghSuppressOnce = false;
+function ghToken() {
+  try { return localStorage.getItem(GH_TOKEN_KEY) || ""; } catch (e) { return ""; }
+}
+function ghSetStatus(text) {
+  ui.ghStatus = text;
+  const el = document.getElementById("gh-status");
+  if (el) el.textContent = text;
+}
+function ghBackupPayload() {
+  const payload = JSON.parse(JSON.stringify(state));
+  payload._backupSavedAt = new Date().toISOString();
+  return payload;
+}
+function ghBase64Utf8(text) {
+  return btoa(unescape(encodeURIComponent(text)));
+}
+async function ghFetchSha(token) {
+  const res = await fetch("https://api.github.com/repos/" + GH_REPO + "/contents/" + GH_PATH + "?ref=main", {
+    headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + token },
+    cache: "no-store",
+  });
+  if (res.status === 404) return "";
+  if (!res.ok) throw new Error("GitHub " + res.status);
+  const data = await res.json();
+  return data.sha || "";
+}
+async function saveGithubBackup(manual) {
+  const token = ghToken();
+  if (!token) {
+    if (manual) { ghSetStatus("Backup GitHub: incolla prima il token qui sotto."); render(); }
+    return false;
+  }
+  if (ghSaving) return false;
+  if (!navigator.onLine) {
+    try { localStorage.setItem(GH_PENDING_KEY, "1"); } catch (e) { /* niente */ }
+    ghSetStatus("Backup GitHub: in sospeso (offline), riprovo alla riconnessione.");
+    return false;
+  }
+  ghSaving = true;
+  ghSetStatus("Backup GitHub: salvataggio in corso…");
+  try {
+    const payload = ghBackupPayload();
+    const body = {
+      message: "Backup Diario di Hiril " + new Date().toLocaleString("it-IT"),
+      content: ghBase64Utf8(JSON.stringify(payload, null, 2)),
+      branch: "main",
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const sha = await ghFetchSha(token);
+      if (sha) body.sha = sha; else delete body.sha;
+      const res = await fetch("https://api.github.com/repos/" + GH_REPO + "/contents/" + GH_PATH, {
+        method: "PUT",
+        headers: {
+          "Accept": "application/vnd.github+json",
+          "Authorization": "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        try { localStorage.removeItem(GH_PENDING_KEY); } catch (e) { /* niente */ }
+        ghSetStatus("Backup GitHub: salvato alle " +
+          new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + ".");
+        if (manual) { ui.notice = "Dati salvati su GitHub in dati/backup.json."; render(); }
+        return true;
+      }
+      if ((res.status === 409 || res.status === 422) && attempt === 0) continue;
+      throw new Error("GitHub " + res.status);
+    }
+    throw new Error("conflitto");
+  } catch (e) {
+    try { localStorage.setItem(GH_PENDING_KEY, "1"); } catch (err) { /* niente */ }
+    ghSetStatus("Backup GitHub: errore (" + (e && e.message ? e.message : "rete") +
+      "). Controlla token e connessione; riprovo alla prossima modifica.");
+    if (manual) render();
+    return false;
+  } finally {
+    ghSaving = false;
+  }
+}
+function scheduleGithubBackup() {
+  if (ghSuppressOnce) { ghSuppressOnce = false; return; }
+  if (!ghToken()) return;
+  try { localStorage.setItem(GH_PENDING_KEY, "1"); } catch (e) { /* niente */ }
+  ghSetStatus("Backup GitHub: in sospeso…");
+  if (ghTimer) window.clearTimeout(ghTimer);
+  ghTimer = window.setTimeout(() => { saveGithubBackup(false); }, 5000);
+}
+window.addEventListener("online", () => {
+  try {
+    if (localStorage.getItem(GH_PENDING_KEY)) scheduleGithubBackup();
+  } catch (e) { /* niente */ }
+});
+async function fetchGithubBackup() {
+  const res = await fetch("https://raw.githubusercontent.com/" + GH_REPO + "/main/" + GH_PATH + "?cb=" + Date.now(), { cache: "no-store" });
+  if (!res.ok) throw new Error("GitHub " + res.status);
+  const data = await res.json();
+  if (!data || typeof data !== "object" || !data.character) throw new Error("formato");
+  return data;
+}
+async function checkGithubSync() {
+  try {
+    const remote = await fetchGithubBackup();
+    const remoteAt = remote._backupSavedAt || "";
+    if (!remoteAt) return;
+    let localAt = "";
+    try { localAt = localStorage.getItem(MODIFIED_KEY) || ""; } catch (e) { /* niente */ }
+    if (remoteAt > localAt) {
+      ui.ghRestoreInfo = remoteAt;
+      ui.notice = "Su GitHub c'è un backup più recente (" +
+        new Date(remoteAt).toLocaleString("it-IT") +
+        "). Per ripristinarlo vai in Extra → Contenuti extra e backup → Ripristina da GitHub.";
+      render();
+    }
+  } catch (e) { /* offline o backup non ancora presente: niente avvisi */ }
+}
+async function restoreGithubBackup() {
+  try {
+    ghSetStatus("Backup GitHub: ripristino in corso…");
+    const remote = await fetchGithubBackup();
+    state = normalizeState(remote);
+    ui.sketchStrokes = null;
+    ui.ghRestoreInfo = "";
+    ui.ghRestoreConfirm = false;
+    ghSuppressOnce = true;
+    persist(remote._backupSavedAt || "");
+    ui.notice = "Backup GitHub ripristinato: scheda e diario aggiornati.";
+    ghSetStatus("Backup GitHub: ripristinato" +
+      (remote._backupSavedAt ? " (salvato il " + new Date(remote._backupSavedAt).toLocaleString("it-IT") + ")" : "") + ".");
+  } catch (e) {
+    ui.notice = "Ripristino da GitHub non riuscito: niente è stato cambiato.";
+    ghSetStatus("Backup GitHub: errore nel ripristino.");
+  }
+  render();
+}
+function githubBackupPanel() {
+  const hasToken = !!ghToken();
+  const status = ui.ghStatus || (hasToken
+    ? "Backup GitHub: attivo su questo dispositivo."
+    : "Backup GitHub: non attivo su questo dispositivo.");
+  let h = '<details class="backup-box" open><summary class="section-title" style="cursor:pointer">Backup GitHub ▾</summary>' +
+    '<p id="gh-status" role="status">' + esc(status) + "</p>" +
+    "<p>Come nel Diario di Irath: incolla una volta il tuo token GitHub e da quel momento ogni modifica " +
+    "si salva da sola anche nel repository pubblico, in <code>dati/backup.json</code>, da dove puoi " +
+    "ripristinarla su un altro dispositivo. All'apertura, se il backup su GitHub è più recente dei dati " +
+    "su questo dispositivo, il diario te lo segnala.</p>" +
+    "<p><strong>Per creare il token:</strong> su GitHub vai in Settings → Developer settings → " +
+    "Personal access tokens → Fine-grained tokens → Generate new token; in <em>Repository access</em> " +
+    "scegli <em>Only select repositories</em> e seleziona solo questo repository; in " +
+    "<em>Repository permissions</em> imposta <em>Contents: Read and write</em>. " +
+    "Il token resta solo in questo browser: non scriverlo mai nel codice, nel repository o in chat.</p>";
+  if (ui.ghRestoreInfo) {
+    h += '<p role="status"><strong>Backup GitHub più recente disponibile</strong> (' +
+      esc(new Date(ui.ghRestoreInfo).toLocaleString("it-IT")) + ").</p>";
+  }
+  h += '<div class="backup-actions">' +
+    '<label>Token GitHub <input type="password" id="gh-token" autocomplete="off" ' +
+    'placeholder="' + (hasToken ? "Token già salvato su questo dispositivo" : "github_pat_…") + '"></label>' +
+    '<button type="button" class="btn btn-red" data-act="gh-token-save">Salva token su questo dispositivo</button>' +
+    '<button type="button" class="btn" data-act="gh-save-now">Salva ora su GitHub</button>' +
+    (ui.ghRestoreConfirm
+      ? '<span class="confirm-inline"><span class="q">Ripristinare il backup da GitHub? I dati su questo dispositivo saranno sostituiti.</span>' +
+        '<button type="button" class="btn btn-red" data-act="gh-restore-confirm">Sì, ripristina</button>' +
+        '<button type="button" class="btn" data-act="gh-restore-cancel">Annulla</button></span>'
+      : '<button type="button" class="btn" data-act="gh-restore">Ripristina da GitHub</button>') +
+    (hasToken ? '<button type="button" class="btn" data-act="gh-token-remove">Rimuovi token</button>' : "") +
+    "</div></details>";
+  return h;
+}
 /* ---------- Scheda: livello/PE e novità di livello ---------- */
 function xpPanel() {
   const c = C();
@@ -7659,8 +7835,31 @@ function handleAction(act, arg, el) {
       render();
     });
   }
+  else if (act === "gh-token-save") {
+    const input = document.getElementById("gh-token");
+    const value = input ? input.value.trim() : "";
+    if (value) {
+      try { localStorage.setItem(GH_TOKEN_KEY, value); } catch (e) { /* niente */ }
+      ui.notice = "Token GitHub salvato solo su questo dispositivo. Salvo subito i dati su GitHub…";
+      render();
+      saveGithubBackup(true);
+    } else {
+      ui.notice = "Incolla prima il token GitHub nel campo qui sopra.";
+      render();
+    }
+  }
+  else if (act === "gh-token-remove") {
+    try { localStorage.removeItem(GH_TOKEN_KEY); localStorage.removeItem(GH_PENDING_KEY); } catch (e) { /* niente */ }
+    ui.ghStatus = "Backup GitHub: token rimosso da questo dispositivo.";
+    ui.notice = "Token GitHub rimosso da questo dispositivo.";
+    render();
+  }
+  else if (act === "gh-save-now") { saveGithubBackup(true); }
+  else if (act === "gh-restore") { ui.ghRestoreConfirm = true; render(); }
+  else if (act === "gh-restore-confirm") { restoreGithubBackup(); }
   else if (act === "gh-restore-cancel") {
     ui.ghRestoreInfo = "";
+    ui.ghRestoreConfirm = false;
     render();
   }
   else if (act === "import") {
@@ -8503,7 +8702,7 @@ if ("serviceWorker" in navigator) {
     window.location.reload();
   });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js?v=1", { updateViaCache: "none" })
+    navigator.serviceWorker.register("sw.js?v=2", { updateViaCache: "none" })
       .then((reg) => reg.update())
       .catch(() => { /* offline non disponibile */ });
   });
